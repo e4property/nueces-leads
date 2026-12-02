@@ -326,8 +326,37 @@ LEGAL_NOISE_WORDS = {
     "SUBDIVISION","SUBD","ADDITION","ADDN","ADD","UNIT","PHASE","PH",
     "REPLAT","AMENDED","AMD","CORRECTING","CORRECTION","CORR","PLAT",
     "OF","THE","AN","A","AND","INST",
-    "NO","NUMBER","RECORDED","VOL","VOLUME","PG","PAGE"
+    "NO","NUMBER","RECORDED","VOL","VOLUME","PG","PAGE",
+    # 2026-12-02: the roll labels shared-ownership rows "UNDIV INT IN BLK 1
+    # LOT 2"; those extra tokens broke the name signature vs the notice's
+    # plain "GEORGE ESTATES LOT 2 BLOCK 1" (live miss on 12/2).
+    "UNDIV","UNDIVIDED","INT","INTEREST","UND"
 }
+
+def _alt_lot_block(v):
+    """Notices sometimes write 'L22' / 'B1' where the roll writes '22' / '1'
+    (DELLWOOD- LOT L22, BLOCK B1 vs roll 'DELLWOOD BLK 1 LOT 22'). Return the
+    value plus its letter-prefix-stripped form so both are tried."""
+    if not v:
+        return [None]
+    out = [v]
+    m = re.fullmatch(r"[A-Z](\d+[A-Z]?)", v)
+    if m:
+        out.append(m.group(1))
+    return out
+
+def _strip_glued_sale_date(legal, sale_date):
+    """The county listing cell sometimes runs the sale date straight onto the
+    legal text ('...BLOCK 20' + '1/05/2027' -> 'BLOCK 201052027'). Remove the
+    date digits (with or without leading zeros) from the end of the legal."""
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", (sale_date or "").strip())
+    if not m or not legal:
+        return legal
+    mo, da, yr = m.groups()
+    for tail in (f"{int(mo)}{da}{yr}", f"{mo}{da}{yr}", f"{int(mo)}{int(da)}{yr}"):
+        if legal.endswith(tail) and len(legal) > len(tail):
+            return legal[: -len(tail)].rstrip()
+    return legal
 
 def parse_legal_components(s):
     """
@@ -349,6 +378,9 @@ def parse_legal_components(s):
     s = s.replace("'", "").replace("’", "")
     s = re.sub(r"[^\w\s]", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
+    # 2026-12-02: the roll abbreviates PARK as PK ("WINDSOR PK 4 LT 19 BK 26"),
+    # which left the name signature {WINDSOR} vs the notice's {WINDSOR, PARK}.
+    s = re.sub(r"\bPK\b", "PARK", s)
 
     lot = None
     m = LOT_RE.search(s)
@@ -1098,6 +1130,50 @@ def enrich_from_lookup(rec, lookup_tuple):
                 # OTHER lot in the subdivision, so cross-check against ours
                 candidates = by_sig.get(name_sig, [])
                 result = _resolve_sig_candidates(candidates, block, lot=lot)
+
+    # Strategy 2b (2026-12-02): retry after cleaning the notice's legal --
+    # drop a sale date glued onto the end, and try lot/block with a stray
+    # leading letter removed (L22 -> 22, B1 -> 1). Only runs when 2/3 missed.
+    if not result and raw_legal:
+        cleaned = _strip_glued_sale_date(normalize_legal(raw_legal), rec.get("sale_date", ""))
+        name_sig, lot, block, section = parse_legal_components(cleaned)
+        if name_sig and lot:
+            for lot_try in _alt_lot_block(lot):
+                cands = by_sig_lot.get((name_sig, lot_try), [])
+                if not cands:
+                    continue
+                for block_try in _alt_lot_block(block):
+                    result = _resolve_sig_candidates(cands, block_try)
+                    if result:
+                        break
+                if result:
+                    break
+
+    # Strategy 2c (2026-12-02): name signatures differ only by EXTRA words on
+    # one side (notice says "PADRE ISLAND CORPUS CHRISTI BARATARIA BAY", roll
+    # says "BARATARIA BAY NO 2"; roll says "LINDALE PARK 3 W60 LT 3 ..." for a
+    # part-lot row). Accept only when the smaller signature has 2+ words AND
+    # lot AND block both match exactly AND exactly one distinct roll address
+    # results -- otherwise leave it blank rather than guess.
+    if not result and raw_legal:
+        cleaned = _strip_glued_sale_date(normalize_legal(raw_legal), rec.get("sale_date", ""))
+        name_sig, lot, block, section = parse_legal_components(cleaned)
+        if name_sig and lot and block:
+            lots, blks = set(_alt_lot_block(lot)), set(_alt_lot_block(block))
+            found = {}
+            for (sig, roll_lot), rows_ in by_sig_lot.items():
+                if roll_lot not in lots:
+                    continue
+                if sig == name_sig or not (sig < name_sig or name_sig < sig):
+                    continue
+                if min(len(sig), len(name_sig)) < 2:
+                    continue
+                for cand in rows_:
+                    _, _, cand_block, _ = parse_legal_components(cand.get("legal_desc", ""))
+                    if cand_block in blks:
+                        found[(cand.get("situs_addr", "") or "").strip().upper()] = cand
+            if len(found) == 1:
+                result = next(iter(found.values()))
 
     # Strategy 4: situs address exact match
     if not result:
