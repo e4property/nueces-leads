@@ -353,7 +353,10 @@ def _strip_glued_sale_date(legal, sale_date):
     if not m or not legal:
         return legal
     mo, da, yr = m.groups()
-    for tail in (f"{int(mo)}{da}{yr}", f"{mo}{da}{yr}", f"{int(mo)}{int(da)}{yr}"):
+    # 2026-12-03: zero-padded month FIRST. With "01/05/2027" the unpadded tail
+    # "1052027" also matched and ate one digit too many ("BLOCK 2"+"01052027"
+    # became "BLOCK 20"), sending CARVER lot 22 to the wrong block.
+    for tail in (f"{mo}{da}{yr}", f"{int(mo)}{da}{yr}", f"{int(mo)}{int(da)}{yr}"):
         if legal.endswith(tail) and len(legal) > len(tail):
             return legal[: -len(tail)].rstrip()
     return legal
@@ -376,6 +379,7 @@ def parse_legal_components(s):
     # vs the roll's {KINGS, CROSSING}, a dead mismatch despite being the
     # same subdivision. Confirmed live against the real roll data.
     s = s.replace("'", "").replace("’", "")
+    s = re.sub(r"(?<=\d)-(?=[A-Z](?:\W|$))", "", s)   # "6-A" -> "6A" (2026-12-03)
     s = re.sub(r"[^\w\s]", " ", s)
     s = re.sub(r"\s+", " ", s).strip()
     # 2026-12-02: the roll abbreviates PARK as PK ("WINDSOR PK 4 LT 19 BK 26"),
@@ -385,7 +389,12 @@ def parse_legal_components(s):
     lot = None
     m = LOT_RE.search(s)
     if m:
-        lot = m.group(1).strip("-")
+        lot = m.group(1).strip("-").replace("-", "")
+        # 2026-12-03: a truncated "LOT, BLOCK 25" cell captured the word BLOCK
+        # as the lot number; and the roll writes "LT 6-A" where notices say
+        # "LOT 6A" -- compare lots with hyphens removed.
+        if lot in ("BLOCK", "BLK", "BK", "UNIT", "SEC", "SECTION", "AND"):
+            lot = None
 
     block = None
     m = BLOCK_NUM_RE.search(s)
@@ -1125,9 +1134,11 @@ def enrich_from_lookup(rec, lookup_tuple):
             if candidates:
                 # exact (name, lot) match -- these are all genuinely our lot
                 result = _resolve_sig_candidates(candidates, block)
-            else:
+            elif lot:
                 # fell back to name-only candidates: every one is for some
-                # OTHER lot in the subdivision, so cross-check against ours
+                # OTHER lot in the subdivision, so cross-check against ours.
+                # 2026-12-03: only when the notice names a lot -- a lot-less
+                # (truncated) legal used to "match" the first row in its block.
                 candidates = by_sig.get(name_sig, [])
                 result = _resolve_sig_candidates(candidates, block, lot=lot)
 
@@ -1172,6 +1183,22 @@ def enrich_from_lookup(rec, lookup_tuple):
                     _, _, cand_block, _ = parse_legal_components(cand.get("legal_desc", ""))
                     if cand_block in blks:
                         found[(cand.get("situs_addr", "") or "").strip().upper()] = cand
+            if len(found) == 1:
+                result = next(iter(found.values()))
+
+    # Strategy 2d (2026-12-03): the roll often re-plats two notice lots into one
+    # lettered lot (notice "LOT 19 & 20 BLOCK 2", roll "BLK 2 LOT 19A"). Accept
+    # only when the same subdivision+block has exactly one lot that is our lot
+    # number plus a single letter.
+    if not result and raw_legal:
+        cleaned = _strip_glued_sale_date(normalize_legal(raw_legal), rec.get("sale_date", ""))
+        name_sig, lot, block, section = parse_legal_components(cleaned)
+        if name_sig and lot and block and re.fullmatch(r"\d+", lot):
+            found = {}
+            for cand in by_sig.get(name_sig, []):
+                _, cand_lot, cand_block, _ = parse_legal_components(cand.get("legal_desc", ""))
+                if cand_block == block and cand_lot and re.fullmatch(lot + r"[A-Z]", cand_lot):
+                    found[(cand.get("situs_addr", "") or "").strip().upper()] = cand
             if len(found) == 1:
                 result = next(iter(found.values()))
 
