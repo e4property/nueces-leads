@@ -403,5 +403,50 @@
   "owner_now": "",
   "outcome": "check by hand",
   "checked_at": "2026-12-03T16:43:26Z"
+ },
+ "3037 BRAWNER PKWY CORPUS CHRISTI, TX 78415|2026-12-01|7d": {
+  "window": "7 days after sale",
+  "sale_date": "2026-12-01",
+  "address": "3037 BRAWNER PKWY CORPUS CHRISTI, TX 78415",
+  "owner_before": "Juarez Cody",
+  "owner_now": "",
+  "outcome": "check by hand",
+  "checked_at": "2026-12-09T00:52:45Z"
+ },
+ "5018 CYNTHIA CORPUS CHRISTI, TX 78410|2026-12-01|7d": {
+  "window": "7 days after sale",
+  "sale_date": "2026-12-01",
+  "address": "5018 CYNTHIA CORPUS CHRISTI, TX 78410",
+  "owner_before": "ROSS BRIAN LEEROY",
+  "owner_now": "",
+  "outcome": "check by hand",
+  "checked_at": "2026-12-09T00:52:46Z"
+ },
+ "3237 DUNBARTON OAK CORPUS CHRISTI, TX 78414|2026-12-01|7d": {
+  "window": "7 days after sale",
+  "sale_date": "2026-12-01",
+  "address": "3237 DUNBARTON OAK CORPUS CHRISTI, TX 78414",
+  "owner_before": "Dominguez Daniel & Wf Fatima I",
+  "owner_now": "",
+  "outcome": "check by hand",
+  "checked_at": "2026-12-09T00:52:46Z"
+ },
+ "1329 CALLE SAN LUCAS CORPUS CHRISTI, TX 78417|2026-12-01|7d": {
+  "window": "7 days after sale",
+  "sale_date": "2026-12-01",
+  "address": "1329 CALLE SAN LUCAS CORPUS CHRISTI, TX 78417",
+  "owner_before": "Rosales Edna",
+  "owner_now": "",
+  "outcome": "check by hand",
+  "checked_at": "2026-12-09T00:52:47Z"
+ },
+ "4509 MOLINA DR CORPUS CHRISTI, TX 78416|2026-12-01|7d": {
+  "window": "7 days after sale",
+  "sale_date": "2026-12-01",
+  "address": "4509 MOLINA DR CORPUS CHRISTI, TX 78416",
+  "owner_before": "Almaguer Miguel And",
+  "owner_now": "",
+  "outcome": "check by hand",
+  "checked_at": "2026-12-09T00:52:47Z"
  }
 }
