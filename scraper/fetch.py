@@ -1586,7 +1586,7 @@ def scrape_publicsearch(department, lead_type, known_docs, driver, run_ts, days=
             except Exception as e2:
                 log.warning(f"  Timeout offset={offset}: could not read page_source: {e2}")
             try:  # say plainly when the clerk site is showing its bot check
-                if "Just a moment" in driver.title:
+                if "Just a moment" in driver.title or "Attention Required" in driver.title:
                     log.warning("  BLOCKED by clerk site (bot check)")
                     print("::warning::Clerk site blocked the scraper; no new filings were read", flush=True)
             except Exception:
