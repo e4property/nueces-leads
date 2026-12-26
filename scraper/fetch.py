@@ -213,6 +213,7 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import WebDriverWait
 from webdriver_manager.chrome import ChromeDriverManager
+from removed import drop_removed   # only drops leads the user asked to remove
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1915,33 +1916,6 @@ def scrape_code_enforcement(known_docs, run_ts):
     log.info(f"Code enforcement: {len(new_records)} new cases")
     return new_records
 
-# ── Purge Past Auctions ───────────────────────────────────────────────────────
-def purge_past_auctions(records):
-    """Remove leads where auction date has passed. Preserve GHL-worked leads."""
-    before = len(records)
-    kept = []
-    for rec in records:
-        lead_type = rec.get("type", "")
-        # Never purge CE, APPT, or GHL-worked leads
-        if lead_type in ("CE", "APPT") or rec.get("ghl_pushed") or rec.get("dash_has_phone") or rec.get("dash_phone"):
-            kept.append(rec)
-            continue
-        # NOF/TAX: purge only once the auction date itself has passed --
-        # NOT some days-before-auction cutoff (removed 2026-09-30, see the
-        # note above the now-deleted too_soon_to_work()).
-        if lead_type in ("NOF", "TAX"):
-            sd = rec.get("sale_date", "")
-            if sd and auction_passed(sd):
-                continue
-            # Also purge stale leads with no sale date > 180 days
-            if not sd and not filed_within_window(rec.get("date_filed", ""), 180):
-                continue
-        kept.append(rec)
-    removed = before - len(kept)
-    if removed:
-        log.info(f"Purged {removed} past-auction leads")
-    return kept
-
 # ── Dedup ─────────────────────────────────────────────────────────────────────
 def dedup(existing, new_recs):
     """Merge new records into existing, dedup by doc_number."""
@@ -2385,8 +2359,8 @@ def main():
     # ── Merge + dedup ─────────────────────────────────────────────────────────
     all_records = dedup(existing, all_new)
 
-    # ── Purge past auctions ───────────────────────────────────────────────────
-    all_records = purge_past_auctions(all_records)
+    # ── Manual removals only ──────────────────────────────────────────────────
+    all_records = drop_removed(all_records)
 
     # 2026-10-01: removed the redundant "90-day rolling filter" that used
     # to sit here -- standing rule now: a lead already in the dashboard is
