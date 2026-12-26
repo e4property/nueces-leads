@@ -20,6 +20,7 @@ concurrency:
 jobs:
   scrape-and-deploy:
     runs-on: ubuntu-24.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
         with:
